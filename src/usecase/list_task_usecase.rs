@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use crate::domain::task::ITaskRepository;
 
-/// DTO for input of AddTaskUseCase.
+/// Input for the default list of open tasks.
 #[derive(Debug)]
 pub struct ListTaskUseCaseInput {}
 
@@ -27,9 +27,18 @@ impl ListTaskUseCase {
         ListTaskUseCase { task_repository }
     }
 
-    /// execute addition a task.
+    /// List open tasks.
     pub fn execute(&self, _: ListTaskUseCaseInput) -> Result<Vec<TaskDTO>> {
-        let tasks = self.task_repository.find_opening()?;
+        self.list(false)
+    }
+
+    /// List open tasks, optionally including closed tasks.
+    pub fn list(&self, include_closed: bool) -> Result<Vec<TaskDTO>> {
+        let tasks = if include_closed {
+            self.task_repository.fetch_all()?
+        } else {
+            self.task_repository.find_opening()?
+        };
 
         let mut dto_tasks: Vec<TaskDTO> = Vec::new();
         for t in tasks {
@@ -85,6 +94,7 @@ mod tests {
             given: Vec<Task>,
             args: Args,
             want: Vec<TaskDTO>,
+            want_all: Vec<TaskDTO>,
             name: String,
         }
 
@@ -100,6 +110,7 @@ mod tests {
                 input: ListTaskUseCaseInput {},
             },
             want: vec![make_task_dto(1), make_task_dto(2), make_task_dto(4)],
+            want_all: (1..=4).map(make_task_dto).collect(),
         }];
 
         for test_case in table {
@@ -114,6 +125,7 @@ mod tests {
             let got = list_task_usecase.execute(test_case.args.input).unwrap();
 
             assert_eq!(got, test_case.want, "Failed in the \"{}\".", test_case.name,);
+            assert_eq!(list_task_usecase.list(true).unwrap(), test_case.want_all);
         }
     }
 }

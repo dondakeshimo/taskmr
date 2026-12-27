@@ -13,6 +13,9 @@ cargo install taskmr
 $ taskmr help
 ```
 
+`taskmr list` and `taskmr es-list` show open tasks by default. Add `-a` or
+`--all` to include closed tasks, for example `taskmr list --all`.
+
 # What is `es-` prefix command?
 
 taskmr has been devoloped by two design patterns for educational purposes:

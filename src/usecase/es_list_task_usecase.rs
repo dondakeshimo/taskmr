@@ -4,7 +4,7 @@ use crate::domain::es_task::{IESTaskRepository, IESTaskRepositoryComponent};
 
 use super::error::UseCaseError;
 
-/// DTO for input of AddTaskUseCase.
+/// Input for the default list of open tasks.
 #[derive(Debug)]
 pub struct ListTaskUseCaseInput {}
 
@@ -19,9 +19,14 @@ pub struct TaskDTO {
 
 /// Usecase to list tasks.
 pub trait ListTaskUseCase: IESTaskRepositoryComponent {
-    /// execute listing tasks.
-    /// TODO: CQRS accelerates performance.
+    /// List open tasks.
     fn execute(&self, _: ListTaskUseCaseInput) -> Result<Vec<TaskDTO>> {
+        self.list(false)
+    }
+
+    /// List open tasks, optionally including closed tasks.
+    /// TODO: CQRS accelerates performance.
+    fn list(&self, include_closed: bool) -> Result<Vec<TaskDTO>> {
         let sequential_ids = self.repository().load_all_sequential_ids()?;
 
         let mut tasks = Vec::new();
@@ -31,7 +36,7 @@ pub trait ListTaskUseCase: IESTaskRepositoryComponent {
                 .load_by_sequential_id(sequential_id)?
                 .ok_or(UseCaseError::NotFound(sequential_id.to_i64()))?;
 
-            if task.is_closed() {
+            if !include_closed && task.is_closed() {
                 continue;
             }
 
@@ -99,6 +104,7 @@ mod tests {
             given: Vec<TaskSource>,
             args: Args,
             want: Vec<TaskDTO>,
+            want_all: Vec<TaskDTO>,
             name: String,
         }
 
@@ -161,6 +167,7 @@ mod tests {
                     input: ListTaskUseCaseInput {},
                 },
                 want: vec![make_task_dto(1), make_task_dto(2), make_task_dto(4)],
+                want_all: (1..=4).map(make_task_dto).collect(),
             },
             TestCase {
                 name: String::from("normal: empty"),
@@ -178,6 +185,7 @@ mod tests {
                     input: ListTaskUseCaseInput {},
                 },
                 want: vec![],
+                want_all: vec![make_task_dto(1), make_task_dto(2)],
             },
             TestCase {
                 name: String::from("normal: empty2"),
@@ -186,6 +194,7 @@ mod tests {
                     input: ListTaskUseCaseInput {},
                 },
                 want: vec![],
+                want_all: vec![],
             },
         ];
 
@@ -224,6 +233,7 @@ mod tests {
             .unwrap();
 
             assert_eq!(got, test_case.want, "Failed in the \"{}\".", test_case.name,);
+            assert_eq!(list_task_usecase.list(true).unwrap(), test_case.want_all);
         }
     }
 }

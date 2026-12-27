@@ -17,8 +17,7 @@ use crate::usecase::es_edit_task_usecase::EditTaskUseCaseComponent;
 use crate::usecase::es_edit_task_usecase::EditTaskUseCaseInput as ESEditTaskUseCaseInput;
 use crate::usecase::es_list_task_usecase::ListTaskUseCase as ESListTaskUseCase;
 use crate::usecase::es_list_task_usecase::ListTaskUseCaseComponent;
-use crate::usecase::es_list_task_usecase::ListTaskUseCaseInput as ESListTaskUseCaseInput;
-use crate::usecase::list_task_usecase::{ListTaskUseCase, ListTaskUseCaseInput};
+use crate::usecase::list_task_usecase::ListTaskUseCase;
 
 /// Task ManageR.
 #[derive(Parser)]
@@ -97,9 +96,17 @@ enum SubCommands {
         cost: Option<i32>,
     },
     /// List tasks.
-    List {},
+    List(ListOptions),
     /// ESList tasks.
-    ESList {},
+    ESList(ListOptions),
+}
+
+/// Options shared by both task lists.
+#[derive(clap::Args)]
+struct ListOptions {
+    /// Include closed tasks.
+    #[clap(short, long)]
+    all: bool,
 }
 
 /// Cli has structs to execute usecases.
@@ -274,18 +281,33 @@ impl<TR: IESTaskRepository> Cli<TR> {
                     process::exit(1);
                 });
             }
-            SubCommands::List {} => {
-                let task_dto = self
-                    .list_task_usecase
-                    .execute(ListTaskUseCaseInput {})
-                    .unwrap();
+            SubCommands::List(options) => {
+                let task_dto = self.list_task_usecase.list(options.all).unwrap();
                 self.table_printer.print(task_dto).unwrap();
             }
-            SubCommands::ESList {} => {
-                let task_dto_vec =
-                    <Cli<TR> as ESListTaskUseCase>::execute(self, ESListTaskUseCaseInput {})
-                        .unwrap();
+            SubCommands::ESList(options) => {
+                let task_dto_vec = self.list(options.all).unwrap();
                 self.table_printer.print_es(task_dto_vec).unwrap();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_includes_closed_tasks_only_on_request() {
+        for command in ["list", "es-list"] {
+            for flag in [None, Some("-a"), Some("--all")] {
+                let args = ["taskmr", command].into_iter().chain(flag);
+                match Command::try_parse_from(args).unwrap().command {
+                    SubCommands::List(options) | SubCommands::ESList(options) => {
+                        assert_eq!(options.all, flag.is_some());
+                    }
+                    _ => panic!("expected a list command"),
+                }
             }
         }
     }
